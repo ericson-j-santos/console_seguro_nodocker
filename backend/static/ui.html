@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>DB Simulator UI</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 24px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      th,
+      td {
+        border: 1px solid #ddd;
+        padding: 8px;
+      }
+      th {
+        background: #f2f2f2;
+      }
+    </style>
+  </head>
+  <body>
+    <h2>DB Simulator UI</h2>
+    <div>
+      <button id="refresh">Refresh tables</button>
+      <select id="tables"></select>
+    </div>
+
+    <div style="margin-top: 12px">
+      <label>Columns (comma)</label>
+      <input id="columns" placeholder="*" style="width: 300px" />
+      <label>Limit</label>
+      <input id="limit" type="number" value="10" style="width: 80px" />
+      <label>Order By</label>
+      <input id="order_by" placeholder="created_at DESC" style="width: 160px" />
+      <button id="run">Run</button>
+    </div>
+
+    <div style="margin-top: 12px">
+      <button id="prev" disabled>Prev (not supported)</button>
+      <button id="next" disabled>Next</button>
+    </div>
+
+    <pre
+      id="out"
+      style="
+        margin-top: 12px;
+        background: #f9f9f9;
+        padding: 12px;
+        max-height: 400px;
+        overflow: auto;
+      "
+    ></pre>
+
+    <script>
+      const base = "";
+      const tablesEl = document.getElementById("tables");
+      const out = document.getElementById("out");
+      let lastCursor = null;
+
+      async function refreshTables() {
+        const r = await fetch("/tables");
+        const data = await r.json();
+        tablesEl.innerHTML = "";
+        (data.tables || []).forEach((t) => {
+          const opt = document.createElement("option");
+          opt.value = `${t.table_schema}.${t.table_name}`;
+          opt.text = `${t.table_schema}.${t.table_name}`;
+          tablesEl.appendChild(opt);
+        });
+      }
+
+      document
+        .getElementById("refresh")
+        .addEventListener("click", refreshTables);
+      document.getElementById("run").addEventListener("click", async () => {
+        lastCursor = null;
+        document.getElementById("next").disabled = true;
+        const selected = tablesEl.value || "public.audit_logs";
+        const [schema, table] = selected.split(".");
+        const cols = (document.getElementById("columns").value || "*")
+          .split(",")
+          .map((s) => s.trim());
+        const payload = {
+          schema_name: schema,
+          table: table,
+          columns: cols,
+          limit: Number(document.getElementById("limit").value || 10),
+          order_by: (document.getElementById("order_by").value || "")
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          filters: [],
+        };
+        const r = await fetch("/query", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const j = await r.json();
+        out.textContent = JSON.stringify(j, null, 2);
+        if (j.next_cursor) {
+          lastCursor = j.next_cursor;
+          document.getElementById("next").disabled = false;
+        }
+      });
+
+      document.getElementById("next").addEventListener("click", async () => {
+        if (!lastCursor) return;
+        const selected = tablesEl.value || "public.audit_logs";
+        const [schema, table] = selected.split(".");
+        const cols = (document.getElementById("columns").value || "*")
+          .split(",")
+          .map((s) => s.trim());
+        const payload = {
+          schema_name: schema,
+          table: table,
+          columns: cols,
+          limit: Number(document.getElementById("limit").value || 10),
+          order_by: (document.getElementById("order_by").value || "")
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          filters: [],
+          cursor: lastCursor,
+        };
+        const r = await fetch("/query", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const j = await r.json();
+        out.textContent = JSON.stringify(j, null, 2);
+        if (j.next_cursor) {
+          lastCursor = j.next_cursor;
+        } else {
+          lastCursor = null;
+          document.getElementById("next").disabled = true;
+        }
+      });
+
+      refreshTables().catch((e) => {
+        out.textContent = String(e);
+      });
+    </script>
+  </body>
+</html>

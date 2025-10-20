@@ -1,0 +1,8 @@
+fastapi==0.95.2
+uvicorn==0.23.0
+# pin a specific psycopg binary wheel that is available on PyPI for this environment
+psycopg[binary]==3.2.11
+python-dotenv==1.0.0
+# Playwright for browser-based E2E tests (optional)
+playwright==1.47.0
+pytest-playwright==0.3.0
